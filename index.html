@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>路由演算法互動示範</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<style>
+/* VOICE work: a classroom demo, clear and exact, presented on a projector
+   IDEA a network lab bench: one live topology board, a step narrator, the routers' own tables
+   PICTURE the network graph with packets travelling along links, tables updating beside it
+   COLOUR ice ground, deep ink; OSPF cobalt, Distance Vector orange, hot pink for failures
+   TYPE Space Grotesk for numbers and node names, Inter + Noto Sans TC for text
+   LAYOUT laptop: graph + narration + controls left, tables right; phone: stacked */
+:root{color-scheme:light dark;
+--bg:light-dark(#e6f2f7,#071c26);--panel:light-dark(#ffffff,#0d2a38);--panel2:light-dark(#f2f8fb,#0a2330);
+--line:light-dark(#c6d8e0,#24485a);--ink:light-dark(#06222e,#e4f1f6);--mute:light-dark(#46616d,#a3bdc9);
+--ospf:light-dark(#1557d6,#6aa5ff);--dv:light-dark(#b9500c,#ffa15c);--hot:light-dark(#d01b5c,#ff6b9d);
+--edge:light-dark(#8ea8b4,#5b7f91);--on:light-dark(#ffffff,#06222e);--mode:var(--ospf);
+--tint:color-mix(in srgb,var(--mode) 16%,transparent)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body.dv{--mode:var(--dv)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,"Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.num,.mono{font-family:"Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums}
+header{padding:20px max(3vw,16px) 12px;display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;justify-content:space-between}
+h1{font:700 clamp(26px,3vw,38px)/1.05 "Space Grotesk","Noto Sans TC",sans-serif;letter-spacing:-.02em;margin:0}
+.sub{margin:6px 0 0;color:var(--mute)}
+.tabs{display:flex;gap:6px;background:var(--panel);padding:5px;border-radius:14px;border:1px solid var(--line)}
+.tabs button{border:0;background:none;color:var(--ink);font:600 17px/1 Inter,"Noto Sans TC",sans-serif;padding:12px 20px;border-radius:10px;cursor:pointer;min-height:44px}
+.tabs button[aria-selected=true]{background:var(--mode);color:var(--on)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;padding:4px max(3vw,16px) 14px}
+.chip{border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 15px/1.2 Inter,"Noto Sans TC",sans-serif;padding:10px 16px;border-radius:999px;cursor:pointer;min-height:44px}
+.chip[aria-pressed=true]{border-color:var(--mode);background:var(--tint);font-weight:700}
+.chk{display:flex;gap:8px;align-items:center;font-size:15px;min-height:44px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--dv)}
+.hint{color:var(--mute);font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:18px;padding:0 max(3vw,16px) 20px;align-items:start}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px}
+.fig{position:relative;height:clamp(300px,46vh,520px)}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.narr{padding:18px 22px;margin-top:14px;min-height:170px}
+.tag{display:inline-block;font:600 14px/1 Inter,"Noto Sans TC",sans-serif;color:var(--on);background:var(--mode);border-radius:6px;padding:6px 9px}
+.narr h2{font:700 clamp(20px,2vw,26px)/1.25 Inter,"Noto Sans TC",sans-serif;margin:10px 0 8px}
+.narr p,.narr li{margin:4px 0;font-size:17px}
+.narr ul{margin:6px 0;padding-left:20px}
+.warn{border-left:4px solid var(--hot);padding:8px 12px;background:color-mix(in srgb,var(--hot) 10%,transparent);border-radius:6px;margin-top:8px}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px}
+.btn{border:1px solid var(--line);background:var(--panel);color:var(--ink);font:600 16px/1 Inter,"Noto Sans TC",sans-serif;padding:12px 18px;border-radius:12px;min-height:46px;cursor:pointer}
+.btn.main{background:var(--mode);border-color:var(--mode);color:var(--on);padding:12px 28px}
+.btn:disabled{opacity:.4;cursor:default}
+.btn:focus-visible,.chip:focus-visible,.tabs button:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.speed{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:14px;color:var(--mute)}
+.speed input{width:120px;accent-color:var(--mode)}
+.panel{padding:18px 20px;display:flex;flex-direction:column;gap:16px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--panel2);border-radius:12px;padding:10px 12px}
+.stat b{display:block;font:700 24px/1.1 "Space Grotesk","Noto Sans TC",sans-serif}
+.stat span{font-size:13px;color:var(--mute)}
+.panel h3{margin:0 0 6px;font-size:16px}
+.panel .note{font-size:13px;color:var(--mute);margin:4px 0 0}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:16px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.rh,th.rh{text-align:left;font-weight:700;color:var(--ink)}
+tr.sel td{background:var(--tint)}
+td.chg{background:color-mix(in srgb,var(--mode) 22%,transparent);font-weight:700;animation:flash 900ms ease-out}
+td.up{background:color-mix(in srgb,var(--hot) 20%,transparent)}
+td .old{display:block;font-size:12px;color:var(--mute);text-decoration:line-through;font-weight:400}
+td.vis{color:var(--mute)}
+td.cur{outline:2px solid var(--mode);outline-offset:-2px;font-weight:700}
+.lsa{display:inline-block;min-width:44px;padding:3px 6px;border-radius:6px;color:#fff;font:600 13px/1.2 "Space Grotesk",sans-serif}
+.lsa.new{box-shadow:0 0 0 3px var(--hot)}
+.empty{color:var(--mute)}
+.src{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--mute)}
+.src button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:700 16px "Space Grotesk",sans-serif;cursor:pointer}
+.src button[aria-pressed=true]{background:var(--ospf);color:var(--on);border-color:var(--ospf)}
+.bf td{text-align:left;white-space:normal}
+.bf td:first-child{white-space:nowrap;font-weight:700}
+.hright{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.qrbtn{min-height:54px}
+.try{padding:8px max(3vw,16px) 24px}
+.try h2{font:700 26px/1.2 Inter,"Noto Sans TC",sans-serif;margin:0}
+.qs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.q{padding:14px 18px}
+.q summary{cursor:pointer;font-size:17px;line-height:1.5}
+.q p{margin:10px 0 0;color:var(--mute)}
+.overlay{position:fixed;inset:0;background:color-mix(in srgb,#06222e 70%,transparent);display:grid;place-items:center;z-index:10;padding:16px}
+.qrcard{background:var(--panel);border-radius:22px;padding:28px;text-align:center;max-width:560px;width:100%}
+.qrcard h2{margin:0 0 16px;font-size:clamp(20px,3vw,28px)}
+.qrimg{width:min(420px,70vw,60vh);aspect-ratio:1;margin:0 auto;border-radius:12px;overflow:hidden}
+.qrurl{font:500 15px "Space Grotesk",sans-serif;color:var(--mute);overflow-wrap:anywhere}
+footer{padding:0 max(3vw,16px) 24px;color:var(--mute);font-size:13px}
+svg text{font-family:"Space Grotesk","Noto Sans TC",sans-serif}
+.edge-hit{cursor:pointer}
+.node{cursor:pointer}
+@keyframes flash{from{background:color-mix(in srgb,var(--mode) 55%,transparent)}}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.long{display:none}.qs{grid-template-columns:minmax(0,1fr)}.qrbtn{min-height:46px}.ctrl{display:grid;grid-template-columns:1fr 1fr;gap:8px}#bPrev{order:1}#bNext{order:2}#bReset{order:3}#bPlay{order:4}.speed{order:5;grid-column:1/-1}.speed input{flex:1}.btn.main{padding:12px}th{white-space:normal}.narr{min-height:0}.tabs button{padding:10px 12px;font-size:15px}.speed{margin-left:0}.narr p,.narr li{font-size:16px}table{font-size:14px}th,td{padding:6px 4px}}
+@media(prefers-reduced-motion:reduce){td.chg{animation:none}}
+</style>
+</head>
+<body>
+<header>
+<div>
+<h1>路由演算法互動示範</h1>
+<p class="sub">OSPF 與 Distance Vector：一步一步看路由資訊怎麼在網路中傳遞</p>
+</div>
+<div class="hright">
+<div class="tabs" role="tablist" aria-label="演算法">
+<button id="tab-ospf" role="tab" aria-selected="true">OSPF<span class="long">（Link State）</span></button>
+<button id="tab-dv" role="tab" aria-selected="false">Distance Vector<span class="long">（RIP）</span></button>
+</div>
+<button class="btn qrbtn" id="bQR">QR code</button>
+</div>
+</header>
+<div class="bar">
+<button class="chip" id="sc1" aria-pressed="true">情境一：初始建立</button>
+<button class="chip" id="sc2" aria-pressed="false">情境二：D–E 斷線</button>
+<button class="chip" id="sc3" aria-pressed="false">情境三：E 被孤立</button>
+<label class="chk" id="poisonBox" hidden><input type="checkbox" id="poison">Split horizon + Poisoned reverse</label>
+<span class="hint">點擊圖上的連線可自由切斷或恢復；點節點可切換觀察對象</span>
+</div>
+<main>
+<div>
+<div class="card fig" id="fig"><svg id="svg" role="img" aria-label="網路拓樸與封包傳遞動畫"></svg></div>
+<div class="ctrl">
+<button class="btn" id="bReset">重設</button>
+<button class="btn" id="bPrev">← 上一步</button>
+<button class="btn main" id="bNext">下一步 →</button>
+<button class="btn" id="bPlay">自動播放</button>
+<label class="speed">動畫速度<input type="range" id="speed" min="0.5" max="2" step="0.25" value="1"></label>
+</div>
+<div class="card narr" aria-live="polite">
+<span class="tag" id="stepTag"></span>
+<h2 id="stepTitle"></h2>
+<div id="stepText"></div>
+</div>
+
+</div>
+<div class="card panel" id="panel"></div>
+</main>
+<section class="try">
+<h2>動手試試看</h2>
+<p class="sub">先自己操作找答案，再點開核對。</p>
+<div class="qs">
+<details class="card q"><summary><b>1.</b> 用 OSPF 情境一，A 到 E 的最短路徑和距離是多少？</summary><p>A → B → C → E，距離 4。走完 Dijkstra 後看表格區 A 的路由表，A 到每個目的地的下一跳都是 B。</p></details>
+<details class="card q"><summary><b>2.</b> 在情境一點擊 B–C 這條線把它切斷，A 到 E 的距離會變成多少？</summary><p>5，路徑改成 A → C → E（3 + 2）。另一條 A → B → D → E 是 1 + 4 + 1 = 6，比較長。</p></details>
+<details class="card q"><summary><b>3.</b> Distance Vector 情境二的第 1 輪，E 到 D 為什麼會先變成 5？</summary><p>因為 C 還在說「我到 D 要 3」，但 C 的這條路正是經過剛斷掉的 E–D。E 相信了過時的資訊，算出 2 + 3 = 5，下一輪才修正成 7。</p></details>
+<details class="card q"><summary><b>4.</b> 情境三中，三種做法各要幾輪才結束？為什麼 Poisoned reverse 沒有完全解決問題？</summary><p>Distance Vector 14 輪、加上 Poisoned reverse 9 輪、OSPF 只要 2 輪。Poisoned reverse 只擋得住兩個節點互相引用的迴圈；A、B、C 形成三角形，資訊仍能繞一圈回來，所以還是會往上數。</p></details>
+</div>
+</section>
+<div class="overlay" id="qrBox" hidden>
+<div class="qrcard" role="dialog" aria-modal="true" aria-labelledby="qrT">
+<h2 id="qrT">掃描 QR code，用手機一起操作</h2>
+<div class="qrimg"><svg viewBox="0 0 37 37" width="100%" height="100%" shape-rendering="crispEdges" role="img" aria-label="本頁網址的 QR code"><rect width="37" height="37" fill="#ffffff"/><path d="M2,2h1v1h-1zM3,2h1v1h-1zM4,2h1v1h-1zM5,2h1v1h-1zM6,2h1v1h-1zM7,2h1v1h-1zM8,2h1v1h-1zM12,2h1v1h-1zM17,2h1v1h-1zM18,2h1v1h-1zM20,2h1v1h-1zM21,2h1v1h-1zM23,2h1v1h-1zM24,2h1v1h-1zM25,2h1v1h-1zM28,2h1v1h-1zM29,2h1v1h-1zM30,2h1v1h-1zM31,2h1v1h-1zM32,2h1v1h-1zM33,2h1v1h-1zM34,2h1v1h-1zM2,3h1v1h-1zM8,3h1v1h-1zM11,3h1v1h-1zM14,3h1v1h-1zM17,3h1v1h-1zM19,3h1v1h-1zM23,3h1v1h-1zM24,3h1v1h-1zM25,3h1v1h-1zM28,3h1v1h-1zM34,3h1v1h-1zM2,4h1v1h-1zM4,4h1v1h-1zM5,4h1v1h-1zM6,4h1v1h-1zM8,4h1v1h-1zM11,4h1v1h-1zM12,4h1v1h-1zM13,4h1v1h-1zM14,4h1v1h-1zM16,4h1v1h-1zM18,4h1v1h-1zM19,4h1v1h-1zM22,4h1v1h-1zM25,4h1v1h-1zM28,4h1v1h-1zM30,4h1v1h-1zM31,4h1v1h-1zM32,4h1v1h-1zM34,4h1v1h-1zM2,5h1v1h-1zM4,5h1v1h-1zM5,5h1v1h-1zM6,5h1v1h-1zM8,5h1v1h-1zM11,5h1v1h-1zM13,5h1v1h-1zM15,5h1v1h-1zM19,5h1v1h-1zM21,5h1v1h-1zM25,5h1v1h-1zM26,5h1v1h-1zM28,5h1v1h-1zM30,5h1v1h-1zM31,5h1v1h-1zM32,5h1v1h-1zM34,5h1v1h-1zM2,6h1v1h-1zM4,6h1v1h-1zM5,6h1v1h-1zM6,6h1v1h-1zM8,6h1v1h-1zM11,6h1v1h-1zM15,6h1v1h-1zM18,6h1v1h-1zM19,6h1v1h-1zM21,6h1v1h-1zM24,6h1v1h-1zM28,6h1v1h-1zM30,6h1v1h-1zM31,6h1v1h-1zM32,6h1v1h-1zM34,6h1v1h-1zM2,7h1v1h-1zM8,7h1v1h-1zM10,7h1v1h-1zM13,7h1v1h-1zM16,7h1v1h-1zM22,7h1v1h-1zM23,7h1v1h-1zM24,7h1v1h-1zM28,7h1v1h-1zM34,7h1v1h-1zM2,8h1v1h-1zM3,8h1v1h-1zM4,8h1v1h-1zM5,8h1v1h-1zM6,8h1v1h-1zM7,8h1v1h-1zM8,8h1v1h-1zM10,8h1v1h-1zM12,8h1v1h-1zM14,8h1v1h-1zM16,8h1v1h-1zM18,8h1v1h-1zM20,8h1v1h-1zM22,8h1v1h-1zM24,8h1v1h-1zM26,8h1v1h-1zM28,8h1v1h-1zM29,8h1v1h-1zM30,8h1v1h-1zM31,8h1v1h-1zM32,8h1v1h-1zM33,8h1v1h-1zM34,8h1v1h-1zM12,9h1v1h-1zM13,9h1v1h-1zM16,9h1v1h-1zM19,9h1v1h-1zM20,9h1v1h-1zM21,9h1v1h-1zM22,9h1v1h-1zM23,9h1v1h-1zM2,10h1v1h-1zM5,10h1v1h-1zM7,10h1v1h-1zM8,10h1v1h-1zM10,10h1v1h-1zM14,10h1v1h-1zM16,10h1v1h-1zM17,10h1v1h-1zM21,10h1v1h-1zM22,10h1v1h-1zM23,10h1v1h-1zM24,10h1v1h-1zM25,10h1v1h-1zM26,10h1v1h-1zM27,10h1v1h-1zM29,10h1v1h-1zM2,11h1v1h-1zM3,11h1v1h-1zM4,11h1v1h-1zM5,11h1v1h-1zM7,11h1v1h-1zM10,11h1v1h-1zM12,11h1v1h-1zM13,11h1v1h-1zM16,11h1v1h-1zM17,11h1v1h-1zM18,11h1v1h-1zM22,11h1v1h-1zM26,11h1v1h-1zM27,11h1v1h-1zM28,11h1v1h-1zM29,11h1v1h-1zM34,11h1v1h-1zM4,12h1v1h-1zM5,12h1v1h-1zM6,12h1v1h-1zM8,12h1v1h-1zM9,12h1v1h-1zM11,12h1v1h-1zM13,12h1v1h-1zM14,12h1v1h-1zM18,12h1v1h-1zM19,12h1v1h-1zM21,12h1v1h-1zM22,12h1v1h-1zM28,12h1v1h-1zM29,12h1v1h-1zM30,12h1v1h-1zM32,12h1v1h-1zM33,12h1v1h-1zM34,12h1v1h-1zM2,13h1v1h-1zM6,13h1v1h-1zM7,13h1v1h-1zM13,13h1v1h-1zM14,13h1v1h-1zM16,13h1v1h-1zM17,13h1v1h-1zM18,13h1v1h-1zM19,13h1v1h-1zM22,13h1v1h-1zM23,13h1v1h-1zM24,13h1v1h-1zM26,13h1v1h-1zM30,13h1v1h-1zM31,13h1v1h-1zM34,13h1v1h-1zM5,14h1v1h-1zM6,14h1v1h-1zM8,14h1v1h-1zM10,14h1v1h-1zM11,14h1v1h-1zM13,14h1v1h-1zM14,14h1v1h-1zM17,14h1v1h-1zM26,14h1v1h-1zM27,14h1v1h-1zM28,14h1v1h-1zM29,14h1v1h-1zM31,14h1v1h-1zM33,14h1v1h-1zM34,14h1v1h-1zM2,15h1v1h-1zM3,15h1v1h-1zM4,15h1v1h-1zM6,15h1v1h-1zM13,15h1v1h-1zM14,15h1v1h-1zM17,15h1v1h-1zM18,15h1v1h-1zM19,15h1v1h-1zM24,15h1v1h-1zM25,15h1v1h-1zM26,15h1v1h-1zM28,15h1v1h-1zM30,15h1v1h-1zM31,15h1v1h-1zM33,15h1v1h-1zM34,15h1v1h-1zM3,16h1v1h-1zM4,16h1v1h-1zM5,16h1v1h-1zM6,16h1v1h-1zM8,16h1v1h-1zM10,16h1v1h-1zM12,16h1v1h-1zM14,16h1v1h-1zM15,16h1v1h-1zM16,16h1v1h-1zM22,16h1v1h-1zM23,16h1v1h-1zM25,16h1v1h-1zM26,16h1v1h-1zM27,16h1v1h-1zM28,16h1v1h-1zM29,16h1v1h-1zM30,16h1v1h-1zM31,16h1v1h-1zM33,16h1v1h-1zM2,17h1v1h-1zM3,17h1v1h-1zM7,17h1v1h-1zM9,17h1v1h-1zM10,17h1v1h-1zM11,17h1v1h-1zM12,17h1v1h-1zM14,17h1v1h-1zM17,17h1v1h-1zM19,17h1v1h-1zM21,17h1v1h-1zM23,17h1v1h-1zM28,17h1v1h-1zM33,17h1v1h-1zM2,18h1v1h-1zM8,18h1v1h-1zM10,18h1v1h-1zM11,18h1v1h-1zM13,18h1v1h-1zM14,18h1v1h-1zM15,18h1v1h-1zM16,18h1v1h-1zM19,18h1v1h-1zM21,18h1v1h-1zM23,18h1v1h-1zM24,18h1v1h-1zM28,18h1v1h-1zM30,18h1v1h-1zM31,18h1v1h-1zM33,18h1v1h-1zM2,19h1v1h-1zM5,19h1v1h-1zM6,19h1v1h-1zM12,19h1v1h-1zM13,19h1v1h-1zM14,19h1v1h-1zM16,19h1v1h-1zM17,19h1v1h-1zM18,19h1v1h-1zM25,19h1v1h-1zM26,19h1v1h-1zM27,19h1v1h-1zM29,19h1v1h-1zM31,19h1v1h-1zM34,19h1v1h-1zM2,20h1v1h-1zM3,20h1v1h-1zM4,20h1v1h-1zM7,20h1v1h-1zM8,20h1v1h-1zM10,20h1v1h-1zM11,20h1v1h-1zM12,20h1v1h-1zM13,20h1v1h-1zM14,20h1v1h-1zM20,20h1v1h-1zM23,20h1v1h-1zM24,20h1v1h-1zM28,20h1v1h-1zM32,20h1v1h-1zM33,20h1v1h-1zM34,20h1v1h-1zM2,21h1v1h-1zM4,21h1v1h-1zM5,21h1v1h-1zM9,21h1v1h-1zM14,21h1v1h-1zM16,21h1v1h-1zM19,21h1v1h-1zM20,21h1v1h-1zM23,21h1v1h-1zM24,21h1v1h-1zM25,21h1v1h-1zM28,21h1v1h-1zM29,21h1v1h-1zM4,22h1v1h-1zM5,22h1v1h-1zM6,22h1v1h-1zM8,22h1v1h-1zM9,22h1v1h-1zM11,22h1v1h-1zM12,22h1v1h-1zM13,22h1v1h-1zM14,22h1v1h-1zM15,22h1v1h-1zM17,22h1v1h-1zM18,22h1v1h-1zM19,22h1v1h-1zM20,22h1v1h-1zM25,22h1v1h-1zM27,22h1v1h-1zM29,22h1v1h-1zM30,22h1v1h-1zM33,22h1v1h-1zM4,23h1v1h-1zM10,23h1v1h-1zM11,23h1v1h-1zM12,23h1v1h-1zM13,23h1v1h-1zM16,23h1v1h-1zM17,23h1v1h-1zM18,23h1v1h-1zM19,23h1v1h-1zM20,23h1v1h-1zM21,23h1v1h-1zM22,23h1v1h-1zM23,23h1v1h-1zM24,23h1v1h-1zM25,23h1v1h-1zM26,23h1v1h-1zM31,23h1v1h-1zM32,23h1v1h-1zM33,23h1v1h-1zM34,23h1v1h-1zM2,24h1v1h-1zM3,24h1v1h-1zM5,24h1v1h-1zM6,24h1v1h-1zM8,24h1v1h-1zM9,24h1v1h-1zM10,24h1v1h-1zM11,24h1v1h-1zM12,24h1v1h-1zM14,24h1v1h-1zM15,24h1v1h-1zM16,24h1v1h-1zM17,24h1v1h-1zM20,24h1v1h-1zM22,24h1v1h-1zM27,24h1v1h-1zM28,24h1v1h-1zM29,24h1v1h-1zM31,24h1v1h-1zM32,24h1v1h-1zM34,24h1v1h-1zM3,25h1v1h-1zM4,25h1v1h-1zM6,25h1v1h-1zM7,25h1v1h-1zM10,25h1v1h-1zM11,25h1v1h-1zM14,25h1v1h-1zM18,25h1v1h-1zM20,25h1v1h-1zM23,25h1v1h-1zM24,25h1v1h-1zM29,25h1v1h-1zM31,25h1v1h-1zM34,25h1v1h-1zM2,26h1v1h-1zM4,26h1v1h-1zM5,26h1v1h-1zM6,26h1v1h-1zM8,26h1v1h-1zM9,26h1v1h-1zM10,26h1v1h-1zM11,26h1v1h-1zM12,26h1v1h-1zM13,26h1v1h-1zM14,26h1v1h-1zM16,26h1v1h-1zM17,26h1v1h-1zM18,26h1v1h-1zM19,26h1v1h-1zM21,26h1v1h-1zM22,26h1v1h-1zM23,26h1v1h-1zM26,26h1v1h-1zM27,26h1v1h-1zM28,26h1v1h-1zM29,26h1v1h-1zM30,26h1v1h-1zM32,26h1v1h-1zM34,26h1v1h-1zM10,27h1v1h-1zM12,27h1v1h-1zM13,27h1v1h-1zM15,27h1v1h-1zM16,27h1v1h-1zM18,27h1v1h-1zM21,27h1v1h-1zM22,27h1v1h-1zM24,27h1v1h-1zM25,27h1v1h-1zM26,27h1v1h-1zM30,27h1v1h-1zM31,27h1v1h-1zM33,27h1v1h-1zM34,27h1v1h-1zM2,28h1v1h-1zM3,28h1v1h-1zM4,28h1v1h-1zM5,28h1v1h-1zM6,28h1v1h-1zM7,28h1v1h-1zM8,28h1v1h-1zM14,28h1v1h-1zM16,28h1v1h-1zM18,28h1v1h-1zM22,28h1v1h-1zM24,28h1v1h-1zM26,28h1v1h-1zM28,28h1v1h-1zM30,28h1v1h-1zM31,28h1v1h-1zM32,28h1v1h-1zM33,28h1v1h-1zM2,29h1v1h-1zM8,29h1v1h-1zM10,29h1v1h-1zM13,29h1v1h-1zM14,29h1v1h-1zM15,29h1v1h-1zM17,29h1v1h-1zM18,29h1v1h-1zM22,29h1v1h-1zM23,29h1v1h-1zM24,29h1v1h-1zM26,29h1v1h-1zM30,29h1v1h-1zM33,29h1v1h-1zM2,30h1v1h-1zM4,30h1v1h-1zM5,30h1v1h-1zM6,30h1v1h-1zM8,30h1v1h-1zM11,30h1v1h-1zM13,30h1v1h-1zM15,30h1v1h-1zM18,30h1v1h-1zM22,30h1v1h-1zM23,30h1v1h-1zM24,30h1v1h-1zM26,30h1v1h-1zM27,30h1v1h-1zM28,30h1v1h-1zM29,30h1v1h-1zM30,30h1v1h-1zM31,30h1v1h-1zM33,30h1v1h-1zM2,31h1v1h-1zM4,31h1v1h-1zM5,31h1v1h-1zM6,31h1v1h-1zM8,31h1v1h-1zM10,31h1v1h-1zM14,31h1v1h-1zM15,31h1v1h-1zM16,31h1v1h-1zM17,31h1v1h-1zM21,31h1v1h-1zM22,31h1v1h-1zM24,31h1v1h-1zM28,31h1v1h-1zM30,31h1v1h-1zM32,31h1v1h-1zM2,32h1v1h-1zM4,32h1v1h-1zM5,32h1v1h-1zM6,32h1v1h-1zM8,32h1v1h-1zM11,32h1v1h-1zM12,32h1v1h-1zM13,32h1v1h-1zM19,32h1v1h-1zM20,32h1v1h-1zM22,32h1v1h-1zM24,32h1v1h-1zM25,32h1v1h-1zM30,32h1v1h-1zM34,32h1v1h-1zM2,33h1v1h-1zM8,33h1v1h-1zM11,33h1v1h-1zM12,33h1v1h-1zM15,33h1v1h-1zM16,33h1v1h-1zM17,33h1v1h-1zM18,33h1v1h-1zM19,33h1v1h-1zM20,33h1v1h-1zM21,33h1v1h-1zM23,33h1v1h-1zM26,33h1v1h-1zM27,33h1v1h-1zM31,33h1v1h-1zM2,34h1v1h-1zM3,34h1v1h-1zM4,34h1v1h-1zM5,34h1v1h-1zM6,34h1v1h-1zM7,34h1v1h-1zM8,34h1v1h-1zM10,34h1v1h-1zM11,34h1v1h-1zM14,34h1v1h-1zM15,34h1v1h-1zM16,34h1v1h-1zM21,34h1v1h-1zM23,34h1v1h-1zM24,34h1v1h-1zM25,34h1v1h-1zM26,34h1v1h-1zM28,34h1v1h-1zM30,34h1v1h-1zM33,34h1v1h-1z" fill="#06222e"/></svg></div>
+<p class="qrurl">claude.ai/artifact/MY3XtU2yJ1UwbV1RBY9JYz</p>
+<button class="btn main" id="bQRClose">關閉</button>
+</div>
+</div>
+<footer>演算法邏輯與 IoT 資料夾中的 Python 程式相同，情境二、三的每一輪數字與簡報一致。鍵盤：→ 或空白鍵下一步，← 上一步，R 重設。</footer>
+<script>
+{
+// ---- 路由演算法引擎：邏輯與 Python 版 (ospf_simulation.py / distance_vector_simulation.py) 一致 ----
+const NODES = ['A', 'B', 'C', 'D', 'E'];
+const LINKS = [['A','B',1],['A','C',3],['B','C',1],['B','D',4],['C','E',2],['D','E',1]];
+const POS = {A:[0,0.5],B:[1,1],C:[1,0],D:[2.2,1],E:[2.2,0]};
+const INF = Infinity, RIP_INF = 16;
+const clone = o => JSON.parse(JSON.stringify(o, (k, v) => v === Infinity ? '__INF' : v), (k, v) => v === '__INF' ? Infinity : v);
+const linkCost = (u, v) => { const l = LINKS.find(l => (l[0]===u&&l[1]===v)||(l[0]===v&&l[1]===u)); return l ? l[2] : null; };
+const sameLink = (a, b) => (a[0]===b[0]&&a[1]===b[1])||(a[0]===b[1]&&a[1]===b[0]);
+function adjFrom() {
+  const a = {}; NODES.forEach(n => a[n] = {});
+  LINKS.forEach(([u, v, c]) => { a[u][v] = c; a[v][u] = c; });
+  return a;
+}
+
+// ===== Distance Vector =====
+function dvInit(poison) {
+  const adj = adjFrom(), nodes = {};
+  for (const n of NODES) {
+    const d = {}, h = {};
+    NODES.forEach(y => { d[y] = INF; h[y] = null; });
+    d[n] = 0; h[n] = n;
+    for (const v in adj[n]) { d[v] = adj[n][v]; h[v] = v; }
+    nodes[n] = { nbrs: { ...adj[n] }, dist: d, hop: h, recv: {} };
+  }
+  return { kind: 'dv', nodes, poison: !!poison, round: 0, msgs: 0, phase: 'ready', converged: false, failed: [], last: null, prev: null };
+}
+function dvAdvertise(st, n, v) {
+  const N = st.nodes[n], vec = {};
+  for (const y of NODES) {
+    let d = N.dist[y];
+    if (st.poison && N.hop[y] === v && y !== v) d = INF;
+    vec[y] = d;
+  }
+  return vec;
+}
+function dvSend(st) {
+  const msgs = [], inbox = {};
+  for (const n of NODES) for (const v in st.nodes[n].nbrs) {
+    const vec = dvAdvertise(st, n, v);
+    (inbox[v] = inbox[v] || {})[n] = vec;
+    msgs.push({ from: n, to: v, vec });
+  }
+  for (const n of NODES) st.nodes[n].recv = inbox[n] || {};
+  st.round++; st.msgs += msgs.length; st.phase = 'sent';
+  return msgs;
+}
+function dvUpdate(st) {
+  const changes = [], detail = {};
+  st.prev = {};
+  for (const n of NODES) {
+    const N = st.nodes[n], nd = {}, nh = {};
+    st.prev[n] = { ...N.dist };
+    NODES.forEach(y => { nd[y] = INF; nh[y] = null; });
+    nd[n] = 0; nh[n] = n; detail[n] = {};
+    for (const y of NODES) {
+      if (y === n) continue;
+      const order = Object.keys(N.nbrs).sort((a, b) =>
+        ((a !== N.hop[y]) - (b !== N.hop[y])) || (a < b ? -1 : a > b ? 1 : 0));
+      const cands = [];
+      for (const v of order) {
+        const c = N.nbrs[v];
+        const dv = (N.recv[v] && y in N.recv[v]) ? N.recv[v][y] : INF;
+        let cand = c + dv;
+        if (cand >= RIP_INF) cand = INF;
+        cands.push({ v, c, dv, cand });
+        if (cand < nd[y]) { nd[y] = cand; nh[y] = v; }
+      }
+      detail[n][y] = { cands, best: nd[y], hop: nh[y] };
+    }
+    for (const y of NODES)
+      if (nd[y] !== N.dist[y] || nh[y] !== N.hop[y])
+        changes.push({ n, y, from: N.dist[y], to: nd[y], hop: nh[y], oldHop: N.hop[y] });
+    N.dist = nd; N.hop = nh;
+  }
+  st.last = { changes, detail };
+  st.converged = changes.length === 0;
+  st.phase = st.converged ? 'conv' : 'ready';
+  return changes;
+}
+function dvFail(st, u, v) {
+  for (const [a, b] of [[u, v], [v, u]]) {
+    const N = st.nodes[a];
+    delete N.nbrs[b]; delete N.recv[b];
+    for (const y of NODES) if (N.hop[y] === b) { N.dist[y] = INF; N.hop[y] = null; }
+  }
+  st.failed.push([u, v]);
+}
+function dvRestore(st, u, v) {
+  const c = linkCost(u, v);
+  st.nodes[u].nbrs[v] = c; st.nodes[v].nbrs[u] = c;
+  st.failed = st.failed.filter(l => !sameLink(l, [u, v]));
+}
+
+// ===== OSPF =====
+function ospfInit() {
+  const adj = adjFrom(), R = {};
+  for (const n of NODES) R[n] = { nbrs: { ...adj[n] }, seq: 0, lsdb: {}, newl: [] };
+  const st = { kind: 'ospf', R, round: 0, msgs: 0, phase: 'flood', failed: [], src: 'A', spf: null, lastAcc: [] };
+  for (const n of NODES) ospfOriginate(st, n);
+  return st;
+}
+function ospfOriginate(st, n) {
+  const r = st.R[n];
+  r.seq++;
+  const lsa = { o: n, seq: r.seq, links: { ...r.nbrs } };
+  r.lsdb[n] = { seq: r.seq, links: { ...r.nbrs } };
+  r.newl.push([lsa, null]);
+}
+function ospfPending(st) {
+  const out = [];
+  for (const n of NODES) {
+    const r = st.R[n];
+    for (const [lsa, came] of r.newl) for (const nb in r.nbrs) if (nb !== came) out.push({ from: n, to: nb, lsa });
+  }
+  return out;
+}
+function ospfFloodRound(st) {
+  const out = ospfPending(st);
+  for (const n of NODES) st.R[n].newl = [];
+  if (!out.length) return out;
+  st.round++; st.msgs += out.length;
+  st.lastAcc = [];
+  for (const m of out) {
+    const r = st.R[m.to], cur = r.lsdb[m.lsa.o];
+    if (cur && cur.seq >= m.lsa.seq) m.ok = false;
+    else {
+      r.lsdb[m.lsa.o] = { seq: m.lsa.seq, links: { ...m.lsa.links } };
+      r.newl.push([m.lsa, m.from]); m.ok = true;
+      st.lastAcc.push(m.to + m.lsa.o);
+    }
+  }
+  return out;
+}
+function ospfGraph(r) {
+  const g = {};
+  for (const u in r.lsdb) g[u] = {};
+  for (const u in r.lsdb) {
+    const L = r.lsdb[u].links;
+    for (const v in L) if (v in r.lsdb && u in r.lsdb[v].links) g[u][v] = L[v];
+  }
+  return g;
+}
+function dijkstra(st, src) {
+  const g = ospfGraph(st.R[src]), dist = {}, prev = {}, vis = [], steps = [];
+  NODES.forEach(n => { dist[n] = INF; prev[n] = null; });
+  dist[src] = 0;
+  for (;;) {
+    let u = null;
+    for (const n of NODES) {
+      if (vis.includes(n) || dist[n] === INF) continue;
+      if (u === null || dist[n] < dist[u]) u = n;
+    }
+    if (u === null) break;
+    vis.push(u);
+    const upd = [];
+    for (const v of Object.keys(g[u] || {}).sort()) {
+      const c = g[u][v];
+      if (!vis.includes(v) && dist[u] + c < dist[v]) {
+        upd.push({ v, old: dist[v], nw: dist[u] + c, c });
+        dist[v] = dist[u] + c; prev[v] = u;
+      }
+    }
+    steps.push({ u, vis: [...vis], dist: { ...dist }, prev: { ...prev }, upd });
+  }
+  return steps;
+}
+function nextHop(prev, src, d) {
+  if (d === src || prev[d] === null) return null;
+  let h = d;
+  while (prev[h] !== src) h = prev[h];
+  return h;
+}
+function pathTo(prev, src, d) {
+  if (d !== src && prev[d] === null) return null;
+  const p = [d];
+  while (p[p.length - 1] !== src) p.push(prev[p[p.length - 1]]);
+  return p.reverse();
+}
+function ospfFail(st, u, v) {
+  delete st.R[u].nbrs[v]; delete st.R[v].nbrs[u];
+  st.failed.push([u, v]);
+  ospfOriginate(st, u); ospfOriginate(st, v);
+}
+function ospfRestore(st, u, v) {
+  const c = linkCost(u, v);
+  st.R[u].nbrs[v] = c; st.R[v].nbrs[u] = c;
+  st.failed = st.failed.filter(l => !sameLink(l, [u, v]));
+  ospfOriginate(st, u); ospfOriginate(st, v);
+}
+function ospfRunToEnd(st) {
+  while (ospfPending(st).length) ospfFloodRound(st);
+  st.phase = 'done';
+  st.spf = { steps: dijkstra(st, st.src), k: 0 };
+  st.spf.k = st.spf.steps.length - 1;
+}
+function dvRunToEnd(st) {
+  while (st.phase !== 'conv') { if (st.phase === 'ready') dvSend(st); else dvUpdate(st); }
+}
+
+
+
+const $ = id => document.getElementById(id);
+const svg = $('svg');
+const fmt = d => d === INF ? '∞' : String(d);
+const LSA_COL = {A:'#1557d6',B:'#b9500c',C:'#1d8a4a',D:'#7a3fd1',E:'#c0245c'};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let mode = 'ospf', scen = 1, hist = [], idx = 0, sel = 'A', playing = false, animTok = 0, timer = null;
+
+/* ---------- 敘述文字 ---------- */
+const linkName = (u, v) => [u, v].sort().join('–');
+function changeLine(st, c) {
+  const det = st.last.detail[c.n][c.y];
+  let how;
+  if (c.to === INF) how = '沒有鄰居能提供路徑，設為 ∞';
+  else { const k = det.cands.find(x => x.v === c.hop); how = `經 ${c.hop}：${k.c} + ${fmt(k.dv)}`; }
+  const dir = c.from !== INF && c.to > c.from ? '（變大）' : '';
+  if (c.from === c.to) return `<li>${c.n} 到 ${c.y}：距離 ${fmt(c.to)} 不變，下一跳改為 ${c.hop || '—'}</li>`;
+  return `<li><b>${c.n} 到 ${c.y}</b>：${fmt(c.from)} → <b>${fmt(c.to)}</b>${dir}（${how}）</li>`;
+}
+
+function dvStep(st) {
+  if (st.phase === 'ready') {
+    const msgs = dvSend(st);
+    let h = `<p>共送出 <b>${msgs.length}</b> 則訊息，每一則都是寄件者的整張距離表。</p>`;
+    if (st.poison) h += `<p>已開啟 poisoned reverse：若「我到 y 是經過你」，寄給你的表上就把 y 寫成 ∞。</p>`;
+    h += `<p>下一步：每個節點用 Bellman-Ford 方程式 D<sub>x</sub>(y) = min<sub>v</sub>{ c(x,v) + D<sub>v</sub>(y) } 更新。</p>`;
+    return { tag: `第 ${st.round} 輪 · 傳送`, title: '每個節點把自己的距離向量傳給所有鄰居', html: h, anim: msgs };
+  }
+  const ch = dvUpdate(st);
+  if (!ch.length) {
+    let h = `<p>這一輪沒有任何節點的表改變，演算法結束：共 <b>${st.round} 輪、${st.msgs} 則訊息</b>（最後一輪用來確認沒有變化）。</p>`;
+    h += st.failed.length ? `<p>距離表就是斷線後每個節點的新距離。</p>` : `<p>距離表就是每個節點到其他節點的最短距離，和 OSPF 用 Dijkstra 算出的結果完全相同。</p>`;
+    h += `<p>可以點選情境二、三，或直接點圖上的連線製造斷線。</p>`;
+    return { tag: `第 ${st.round} 輪 · 收斂`, title: '沒有任何距離改變 → 收斂', html: h, showChg: true };
+  }
+  const nodesCh = [...new Set(ch.map(c => c.n))];
+  let h = `<ul>${ch.slice(0, 7).map(c => changeLine(st, c)).join('')}</ul>`;
+  if (ch.length > 7) h += `<p class="hint">另有 ${ch.length - 7} 項更新，見距離表標示。</p>`;
+  if (ch.some(c => c.from !== INF && c.to > c.from && c.to !== INF))
+    h += `<div class="warn">距離變大了：節點只能相信鄰居「上一輪」的說法，而鄰居的路可能正好繞回自己，於是互相把距離越墊越高，這就是 <b>count-to-infinity</b>。RIP 數到 16 就當作 ∞。</div>`;
+  return { tag: `第 ${st.round} 輪 · 更新`, title: `${nodesCh.join('、')} 更新了 ${ch.length} 個距離`, html: h, showChg: true };
+}
+
+function spfNarr(st) {
+  const s = st.spf.steps[st.spf.k], src = st.src;
+  let h;
+  if (st.spf.k === 0) h = `<p>Dijkstra 只用 ${src} 自己 LSDB 裡的拓樸計算。起點 ${src} 的距離是 0，先放進 N′（已確定最短路徑的節點）。</p>`;
+  else h = `<p>在還沒確定的節點中，<b>${s.u}</b> 的 D 最小（${fmt(s.dist[s.u])}），所以它的最短路徑確定了，加入 N′。</p>`;
+  h += s.upd.length ? `<ul>${s.upd.map(x => `<li>經 ${s.u} 到 <b>${x.v}</b>：${fmt(s.dist[s.u])} + ${x.c} = <b>${x.nw}</b>，比原本的 ${fmt(x.old)} 短 → 更新，前一個節點 p(${x.v}) = ${s.u}</li>`).join('')}</ul>`
+    : `<p>從 ${s.u} 出發沒有能讓距離變短的鄰居。</p>`;
+  return { tag: `Dijkstra · Step ${st.spf.k}`, title: st.spf.k === 0 ? `從 ${src} 出發：N′ = {${src}}` : `加入 ${s.u}：N′ = {${s.vis.join(', ')}}`, html: h };
+}
+
+function ospfStep(st) {
+  if (st.phase === 'flood') {
+    if (ospfPending(st).length) {
+      const out = ospfFloodRound(st), acc = out.filter(m => m.ok);
+      const got = {};
+      acc.forEach(m => (got[m.to] = got[m.to] || []).push(m.lsa.o));
+      let h = `<p>收到的 LSA 如果比資料庫裡的新（序號較大或從沒見過）就存進 LSDB，下一輪再轉送給來源以外的鄰居；舊的或重複的直接丟掉（圖上灰色 ✕）。</p>`;
+      if (acc.length) h += `<ul>${Object.keys(got).sort().map(r => `<li>${r} 新收到：${got[r].sort().map(o => o + ' 的 LSA').join('、')}</li>`).join('')}</ul>`;
+      if (!ospfPending(st).length) h += `<p><b>沒有新的 LSA 需要轉送，洪泛結束。</b>現在每台路由器的 LSDB 都相同，等於人手一張完整地圖。</p>`;
+      return { tag: `洪泛 · 第 ${st.round} 輪`, title: `傳送 ${out.length} 則 LSA，接受 ${acc.length} 則`, html: h, anim: out };
+    }
+    st.phase = 'spf';
+    st.spf = { steps: dijkstra(st, st.src), k: 0 };
+    return spfNarr(st);
+  }
+  if (st.phase === 'spf') {
+    if (st.spf.k < st.spf.steps.length - 1) { st.spf.k++; return spfNarr(st); }
+    st.phase = 'done';
+    const s = st.spf.steps[st.spf.k], miss = NODES.filter(n => s.dist[n] === INF);
+    let h = `<p>把每個節點的 p(v) 連起來就是最短路徑樹（圖上粗線）。路由表只需記「下一跳」：封包交給誰。</p>`;
+    if (miss.length) h += `<p><b>${miss.join('、')}</b> 不在任何路徑上，標示為不可達（∞）。OSPF 不需要反覆數數，立刻就知道。</p>`;
+    h += `<p>每台路由器都各自跑一次 Dijkstra，結果列在表格區最下方。點表格區的 A–E 可換起點。</p>`;
+    return { tag: '完成', title: `${st.src} 的最短路徑樹與路由表`, html: h };
+  }
+  return null;
+}
+
+/* ---------- 情境 ---------- */
+function startScenario() {
+  stopPlay();
+  let st, narr;
+  const poison = $('poison').checked;
+  if (mode === 'ospf') {
+    st = ospfInit();
+    if (scen === 1) narr = { tag: '準備', title: '每台路由器產生自己的 LSA', html: '<p>LSA（Link State Advertisement）= {產生者, 序號 seq, 自己的鄰居與連線成本}。目前每台路由器的 LSDB 只有自己那一份。</p><p>按「下一步」開始洪泛。</p>' };
+    else {
+      ospfRunToEnd(st);
+      if (scen === 3) { st.round = 0; st.msgs = 0; ospfFail(st, 'D', 'E'); ospfRunToEnd(st); }
+      const [u, v] = scen === 2 ? ['D', 'E'] : ['C', 'E'];
+      st.round = 0; st.msgs = 0; st.phase = 'flood'; st.spf = null; st.lastAcc = [];
+      ospfFail(st, u, v);
+      narr = scen === 2
+        ? { tag: '斷線', title: '情境二：網路已建立，D–E 斷線', html: '<p>D 和 E 偵測到鄰居消失，各自產生一份序號 +1（seq 2）的新 LSA，宣告「我和對方不再相連」。</p><p>其他路由器收到較新的序號，就會覆蓋舊資料。按「下一步」開始洪泛。</p>' }
+        : { tag: '斷線', title: '情境三：D–E 已斷，接著 C–E 也斷線，E 被孤立', html: '<p>C 產生新的 LSA；E 也產生了，但它已經沒有任何鄰居可以送出去。</p><p>注意表格區輪數與訊息數，之後和 Distance Vector 的同一情境比較。</p>' };
+    }
+  } else {
+    st = dvInit(poison);
+    if (scen === 1) narr = { tag: '第 0 輪', title: '初始化：每個節點只認識直接相連的鄰居', html: '<p>距離表每一列是該節點自己記住的距離向量（Information stored at node），欄是目的地（Distance to reach node）；∞ 代表還不知道怎麼到。</p><p>按「下一步」開始第一輪交換。</p>' };
+    else {
+      dvRunToEnd(st);
+      st.round = 0; st.msgs = 0;
+      if (scen === 2) dvFail(st, 'D', 'E'); else { dvFail(st, 'C', 'E'); dvFail(st, 'D', 'E'); }
+      st.phase = 'ready'; st.converged = false; st.last = null; st.prev = null;
+      narr = scen === 2
+        ? { tag: '斷線', title: '情境二：網路已收斂，D–E 斷線', html: '<p>D、E 立刻把「經過對方」的路由設為 ∞，其他節點還不知道發生了什麼，只能靠接下來一輪輪交換得知。</p><p>注意第 1 輪 E 到 D 的距離：它會先相信 C 過時的說法。</p>' }
+        : { tag: '斷線', title: '情境三：C–E 與 D–E 同時斷線，E 被孤立', html: '<p>E 已經到不了任何地方，但 A、B、C 還保留著「我能到 E」的舊資訊。</p><p>持續按「下一步」（或自動播放），觀察到 E 的距離怎麼一路往上數到 16（= ∞）。</p>' };
+    }
+  }
+  hist = [{ st: clone(st), narr }]; idx = 0;
+  render(false);
+}
+
+/* ---------- 歷史紀錄與控制 ---------- */
+const cur = () => hist[idx].st;
+function canNext() {
+  if (idx < hist.length - 1) return true;
+  const st = cur();
+  return st.kind === 'dv' ? st.phase !== 'conv' : st.phase !== 'done';
+}
+function next() {
+  if (idx < hist.length - 1) { idx++; render(true); return; }
+  if (!canNext()) return;
+  const st = clone(cur());
+  const narr = st.kind === 'dv' ? dvStep(st) : ospfStep(st);
+  if (!narr) return;
+  const anim = narr.anim; delete narr.anim;
+  hist.push({ st: clone(st), narr, anim });
+  idx++;
+  render(true);
+}
+function prev() { if (idx > 0) { idx--; render(false); } }
+function pushEvent(st, narr) {
+  hist = hist.slice(0, idx + 1);
+  hist.push({ st: clone(st), narr }); idx++;
+  render(false);
+}
+function toggleLink(u, v) {
+  stopPlay();
+  const st = clone(cur()), isF = st.failed.some(l => sameLink(l, [u, v])), nm = linkName(u, v);
+  st.round = 0; st.msgs = 0;
+  let narr;
+  if (st.kind === 'dv') {
+    isF ? dvRestore(st, u, v) : dvFail(st, u, v);
+    st.phase = 'ready'; st.converged = false; st.last = null; st.prev = null;
+    narr = isF ? { tag: '恢復', title: `${nm} 恢復連線`, html: '<p>兩端重新成為鄰居，下一輪交換時就會把這條線算進去。</p>' }
+      : { tag: '斷線', title: `${nm} 斷線`, html: `<p>${u}、${v} 立刻把經過對方的路由設為 ∞，其他節點要靠之後的交換才知道。</p>` };
+  } else {
+    isF ? ospfRestore(st, u, v) : ospfFail(st, u, v);
+    st.phase = 'flood'; st.spf = null; st.lastAcc = [];
+    narr = { tag: isF ? '恢復' : '斷線', title: `${nm} ${isF ? '恢復連線' : '斷線'}`, html: `<p>${u}、${v} 各自產生序號 +1 的新 LSA，準備洪泛給全網。</p>` };
+  }
+  pushEvent(st, narr);
+}
+function selectNode(n) {
+  sel = n;
+  const st = cur();
+  if (st.kind === 'ospf' && st.src !== n) {
+    const s2 = clone(st); s2.src = n;
+    if (s2.phase === 'spf' || s2.phase === 'done') {
+      s2.phase = 'spf'; s2.spf = { steps: dijkstra(s2, n), k: 0 };
+      pushEvent(s2, spfNarr(s2)); return;
+    }
+    hist[idx].st.src = n;
+  }
+  render(false);
+}
+function stopPlay() { playing = false; clearTimeout(timer); $('bPlay').textContent = '自動播放'; }
+function playLoop() {
+  if (!playing) return;
+  if (!canNext()) { stopPlay(); updateButtons(); return; }
+  next();
+  timer = setTimeout(playLoop, animDur() * 1.6 + 900);
+}
+const animDur = () => reduce ? 0 : 1300 / +$('speed').value;
+
+/* ---------- 繪圖 ---------- */
+let geom = null;
+function layout() {
+  const W = svg.clientWidth, H = svg.clientHeight, r = Math.max(20, Math.min(32, W / 24));
+  const mx = r + Math.max(24, W * 0.05), my = r + 36;
+  const P = {};
+  for (const n of NODES) P[n] = [mx + POS[n][0] / 2.2 * (W - 2 * mx), H - my - POS[n][1] * (H - 2 * my)];
+  return { W, H, P, r };
+}
+function drawGraph() {
+  geom = layout();
+  const { P, r } = geom, st = cur(), e = hist[idx];
+  const failed = l => st.failed.some(f => sameLink(f, l));
+  let spt = [], vis = [], dist = null, curU = null;
+  if (st.kind === 'ospf' && st.spf) {
+    const s = st.spf.steps[st.spf.k];
+    vis = s.vis; dist = s.dist; curU = s.u;
+    spt = NODES.filter(n => s.prev[n] && s.vis.includes(n)).map(n => [n, s.prev[n]]);
+  }
+  const chgN = e.narr && e.narr.showChg && st.last ? new Set(st.last.changes.map(c => c.n)) : new Set();
+  let h = '';
+  for (const [u, v, c] of LINKS) {
+    const [x1, y1] = P[u], [x2, y2] = P[v], mx = (x1 + x2) / 2, my = (y1 + y2) / 2, f = failed([u, v]);
+    const inT = spt.some(l => sameLink(l, [u, v]));
+    h += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${f ? 'var(--hot)' : inT ? 'var(--ospf)' : 'var(--edge)'}" stroke-width="${inT ? 7 : 3}" ${f ? 'stroke-dasharray="9 8"' : ''} stroke-linecap="round"/>`;
+    if (f) h += `<text x="${mx}" y="${my + 9}" text-anchor="middle" font-size="28" font-weight="700" fill="var(--hot)">✕</text>`;
+    else h += `<rect x="${mx - 14}" y="${my - 14}" width="28" height="28" rx="7" fill="var(--panel)" stroke="var(--line)"/><text x="${mx}" y="${my + 6}" text-anchor="middle" font-size="16" font-weight="700" fill="var(--ink)">${c}</text>`;
+    h += `<line class="edge-hit" data-u="${u}" data-v="${v}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="transparent" stroke-width="26"><title>點擊${f ? '恢復' : '切斷'} ${linkName(u, v)}</title></line>`;
+  }
+  h += '<g id="pk"></g>';
+  for (const n of NODES) {
+    const [x, y] = P[n];
+    let fill = 'var(--mode)', ring = '';
+    if (st.kind === 'ospf' && st.spf) fill = vis.includes(n) ? 'var(--ospf)' : 'var(--panel)';
+    if ((st.kind === 'dv' && n === sel) || (st.kind === 'ospf' && n === st.src)) ring = `<circle cx="${x}" cy="${y}" r="${r + 7}" fill="none" stroke="var(--hot)" stroke-width="3"/>`;
+    if (chgN.has(n) || n === curU) ring += `<circle cx="${x}" cy="${y}" r="${r + 13}" fill="none" stroke="var(--mode)" stroke-width="2" stroke-dasharray="4 5"/>`;
+    const txt = st.kind === 'ospf' && st.spf && !vis.includes(n) ? 'var(--ink)' : 'var(--on)';
+    h += `<g class="node" data-n="${n}">${ring}<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}" stroke="var(--mode)" stroke-width="3"/><text x="${x}" y="${y + 8}" text-anchor="middle" font-size="${r * 0.85}" font-weight="700" fill="${txt}">${n}</text></g>`;
+    let lab = '';
+    if (st.kind === 'ospf' && !st.spf) lab = `LSDB ${Object.keys(st.R[n].lsdb).length}/5`;
+    if (dist) lab = `D = ${fmt(dist[n])}`;
+    if (lab) {
+      const ly = y > geom.H / 2 ? y + r + 26 : y - r - 12;
+      h += `<text x="${x}" y="${ly}" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)" paint-order="stroke" stroke="var(--panel)" stroke-width="5">${lab}</text>`;
+    }
+  }
+  svg.innerHTML = h;
+}
+function animate(msgs, kind) {
+  const tok = ++animTok, dur = animDur(), g = svg.querySelector('#pk');
+  if (!g || !dur || !msgs) return;
+  const { P } = geom, cnt = {}, items = [];
+  for (const m of msgs) {
+    const key = m.from + m.to, i = cnt[key] = (cnt[key] || 0) + 1;
+    const lab = kind === 'dv' ? m.from + ' 表' : m.lsa.o + (m.lsa.seq > 1 ? '·' + m.lsa.seq : '');
+    const col = kind === 'dv' ? 'var(--dv)' : LSA_COL[m.lsa.o];
+    const w = kind === 'dv' ? 44 : 34;
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    el.innerHTML = `<rect x="${-w / 2}" y="-13" width="${w}" height="26" rx="7" fill="${col}" stroke="var(--panel)" stroke-width="2"/><text y="6" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">${lab}</text>`;
+    el.style.opacity = 0;
+    g.appendChild(el);
+    items.push({ el, m, delay: (i - 1) * dur * 0.35 });
+  }
+  const total = dur + Math.max(...items.map(t => t.delay)) + 400, t0 = performance.now();
+  const frame = now => {
+    if (tok !== animTok) return;
+    const t = now - t0;
+    for (const it of items) {
+      const [x1, y1] = P[it.m.from], [x2, y2] = P[it.m.to];
+      const dx = x2 - x1, dy = y2 - y1, L = Math.hypot(dx, dy), off = it.m.from < it.m.to ? 11 : -11;
+      const nx = -dy / L * off, ny = dx / L * off;
+      let p = (t - it.delay) / dur;
+      if (p < 0) { it.el.style.opacity = 0; continue; }
+      const q = Math.min(p, 1), e = q < .5 ? 2 * q * q : 1 - (-2 * q + 2) ** 2 / 2;
+      it.el.setAttribute('transform', `translate(${x1 + dx * e + nx},${y1 + dy * e + ny})`);
+      let o = 1;
+      if (p > 1) {
+        const fade = Math.min((t - it.delay - dur) / 400, 1);
+        o = 1 - fade;
+        if (it.m.ok === false && !it.x) { it.x = 1; it.el.querySelector('rect').setAttribute('fill', '#8a99a3'); it.el.querySelector('text').textContent = '✕'; }
+      }
+      it.el.style.opacity = o;
+    }
+    if (t < total) requestAnimationFrame(frame); else g.innerHTML = '';
+  };
+  requestAnimationFrame(frame);
+}
+
+/* ---------- 表格區面板 ---------- */
+function dvPanel(st, e) {
+  const chg = {};
+  if (e.narr.showChg && st.last) st.last.changes.forEach(c => { if (c.from !== c.to) chg[c.n + c.y] = c; });
+  const status = st.phase === 'conv' ? '已收斂' : st.phase === 'sent' ? '已傳送，待更新' : '等待傳送';
+  let h = `<div class="stats"><div class="stat"><b>${st.round}</b><span>輪</span></div><div class="stat"><b>${st.msgs}</b><span>則訊息</span></div><div class="stat"><b style="font-size:18px">${status}</b><span>狀態</span></div></div>`;
+  h += `<div><h3>Information stored at node／Distance to reach node</h3><div class="scroll"><table><tr><th class="rh">節點＼到</th>${NODES.map(n => `<th>${n}</th>`).join('')}</tr>`;
+  for (const n of NODES) {
+    h += `<tr class="${n === sel ? 'sel' : ''}"><td class="rh"><button class="rowsel" data-n="${n}" style="all:unset;cursor:pointer">${n}</button></td>`;
+    for (const y of NODES) {
+      const c = chg[n + y], d = st.nodes[n].dist[y];
+      const cls = c ? (c.from !== INF && c.to > c.from ? 'chg up' : 'chg') : '';
+      h += `<td class="num ${cls}">${fmt(d)}${c ? `<span class="old">${fmt(c.from)}</span>` : ''}</td>`;
+    }
+    h += '</tr>';
+  }
+  h += `</table></div><p class="note">底色 = 這一步更新的格子，下方小字是原本的值；粉紅底 = 距離變大。</p></div>`;
+  const N = st.nodes[sel];
+  h += `<div><h3>節點 ${sel} 的 Bellman-Ford 計算</h3>`;
+  if (st.last && st.last.detail) {
+    h += `<div class="scroll"><table class="bf"><tr><th>目的</th><th style="text-align:left">候選：c(${sel},v) + D<sub>v</sub>(目的)</th><th>結果</th></tr>`;
+    for (const y of NODES) {
+      if (y === sel) continue;
+      const d = st.last.detail[sel][y];
+      const cs = d.cands.map(k => `經 ${k.v}：${k.c} + ${fmt(k.dv)} = ${fmt(k.cand)}`).join('<br>') || '沒有鄰居';
+      h += `<tr><td>${y}</td><td>${cs}</td><td class="num">${fmt(d.best)}${d.hop ? `（下一跳 ${d.hop}）` : ''}</td></tr>`;
+    }
+    h += `</table></div><p class="note">依據「上一輪收到的鄰居表」計算；點表格或圖上的節點可切換。</p>`;
+  } else {
+    h += `<p class="note">還沒用鄰居的表更新過。目前只知道：${Object.keys(N.nbrs).map(v => `到 ${v} = ${N.nbrs[v]}`).join('、') || '沒有任何鄰居'}。</p>`;
+  }
+  return h + '</div>';
+}
+function ospfPanel(st, e) {
+  const phase = { flood: 'LSA 洪泛', spf: 'Dijkstra', done: '完成' }[st.phase];
+  let h = `<div class="stats"><div class="stat"><b>${st.round}</b><span>洪泛輪數</span></div><div class="stat"><b>${st.msgs}</b><span>則 LSA</span></div><div class="stat"><b style="font-size:18px">${phase}</b><span>階段</span></div></div>`;
+  h += `<div class="src">計算起點：${NODES.map(n => `<button data-src="${n}" aria-pressed="${n === st.src}">${n}</button>`).join('')}</div>`;
+  if (st.spf) {
+    const others = NODES.filter(n => n !== st.src);
+    h += `<div><h3>Dijkstra 計算過程（起點 ${st.src}）</h3><div class="scroll"><table><tr><th>Step</th><th>N′</th>${others.map(n => `<th>D(${n}),<wbr>p(${n})</th>`).join('')}</tr>`;
+    st.spf.steps.slice(0, st.spf.k + 1).forEach((s, i) => {
+      h += `<tr class="${i === st.spf.k ? 'sel' : ''}"><td class="num">${i}</td><td class="num rh">${s.vis.join('')}</td>`;
+      for (const n of others) {
+        if (s.vis.includes(n)) h += `<td class="vis"></td>`;
+        else h += `<td class="num">${s.dist[n] === INF ? '∞' : s.dist[n] + ',' + s.prev[n]}</td>`;
+      }
+      h += '</tr>';
+    });
+    h += `</table></div><p class="note">空白 = 已確定（在 N′ 中），與課本表格格式相同。</p></div>`;
+  }
+  if (st.phase === 'done') {
+    const s = st.spf.steps[st.spf.k];
+    h += `<div><h3>${st.src} 的路由表</h3><div class="scroll"><table><tr><th>目的</th><th>成本</th><th>下一跳</th><th>路徑</th></tr>`;
+    for (const d of NODES) {
+      if (d === st.src) continue;
+      const p = pathTo(s.prev, st.src, d);
+      h += `<tr><td class="rh">${d}</td><td class="num">${fmt(s.dist[d])}</td><td>${nextHop(s.prev, st.src, d) || '—'}</td><td>${p ? p.join('→') : '不可達'}</td></tr>`;
+    }
+    h += `</table></div></div>`;
+    h += `<div><h3>每台路由器跑 Dijkstra 的距離</h3><div class="scroll"><table><tr><th class="rh">節點＼到</th>${NODES.map(n => `<th>${n}</th>`).join('')}</tr>`;
+    for (const n of NODES) {
+      const ss = dijkstra(st, n), last = ss[ss.length - 1];
+      h += `<tr class="${n === st.src ? 'sel' : ''}"><td class="rh">${n}</td>${NODES.map(y => `<td class="num">${fmt(last.dist[y])}</td>`).join('')}</tr>`;
+    }
+    h += `</table></div><p class="note">與 Distance Vector 收斂後的表格相同。</p></div>`;
+  }
+  const acc = e.anim ? new Set(st.lastAcc) : new Set();
+  h += `<div><h3>LSDB（每台路由器收集到的 LSA）</h3><div class="scroll"><table><tr><th class="rh">路由器</th>${NODES.map(n => `<th>${n} 的 LSA</th>`).join('')}</tr>`;
+  for (const r of NODES) {
+    h += `<tr><td class="rh">${r}</td>`;
+    for (const o of NODES) {
+      const x = st.R[r].lsdb[o];
+      h += `<td>${x ? `<span class="lsa ${acc.has(r + o) ? 'new' : ''}" style="background:${LSA_COL[o]}">seq ${x.seq}</span>` : '<span class="empty">—</span>'}</td>`;
+    }
+    h += '</tr>';
+  }
+  h += `</table></div><p class="note">粉紅框 = 這一輪剛收到的 LSA；序號越大代表資訊越新。</p></div>`;
+  return h;
+}
+
+function updateButtons() {
+  $('bPrev').disabled = idx === 0;
+  $('bNext').disabled = !canNext();
+}
+function render(withAnim) {
+  const e = hist[idx], st = e.st;
+  document.body.classList.toggle('dv', mode === 'dv');
+  $('stepTag').textContent = e.narr.tag;
+  $('stepTitle').textContent = e.narr.title;
+  $('stepText').innerHTML = e.narr.html;
+  drawGraph();
+  $('panel').innerHTML = st.kind === 'dv' ? dvPanel(st, e) : ospfPanel(st, e);
+  if (withAnim && e.anim) animate(e.anim, st.kind); else animTok++;
+  updateButtons();
+}
+
+/* ---------- 事件 ---------- */
+function setMode(m) {
+  mode = m;
+  $('tab-ospf').setAttribute('aria-selected', m === 'ospf');
+  $('tab-dv').setAttribute('aria-selected', m === 'dv');
+  $('poisonBox').hidden = m !== 'dv';
+  startScenario();
+}
+function setScen(s) {
+  scen = s;
+  [1, 2, 3].forEach(i => $('sc' + i).setAttribute('aria-pressed', i === s));
+  startScenario();
+}
+$('tab-ospf').onclick = () => setMode('ospf');
+$('tab-dv').onclick = () => setMode('dv');
+[1, 2, 3].forEach(i => $('sc' + i).onclick = () => setScen(i));
+$('poison').onchange = startScenario;
+$('bNext').onclick = () => { stopPlay(); next(); };
+$('bPrev').onclick = () => { stopPlay(); prev(); };
+$('bReset').onclick = startScenario;
+$('bQR').onclick = () => { $('qrBox').hidden = false; $('bQRClose').focus(); };
+$('bQRClose').onclick = () => { $('qrBox').hidden = true; };
+$('qrBox').onclick = ev => { if (ev.target.id === 'qrBox') $('qrBox').hidden = true; };
+$('bPlay').onclick = () => {
+  if (playing) { stopPlay(); return; }
+  playing = true; $('bPlay').textContent = '暫停'; playLoop();
+};
+svg.addEventListener('click', ev => {
+  const ed = ev.target.closest('.edge-hit'), nd = ev.target.closest('.node');
+  if (nd) selectNode(nd.dataset.n);
+  else if (ed) toggleLink(ed.dataset.u, ed.dataset.v);
+});
+$('panel').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-src]'), r = ev.target.closest('.rowsel');
+  if (b) selectNode(b.dataset.src);
+  if (r) selectNode(r.dataset.n);
+});
+document.addEventListener('keydown', ev => {
+  if (ev.target.closest('input,textarea')) return;
+  if (ev.key === 'Escape') { $('qrBox').hidden = true; return; }
+  if (!$('qrBox').hidden) return;
+  if (ev.key === 'ArrowRight' || ev.key === ' ') { ev.preventDefault(); stopPlay(); next(); }
+  else if (ev.key === 'ArrowLeft') { stopPlay(); prev(); }
+  else if (ev.key === 'r' || ev.key === 'R') startScenario();
+});
+const ro = new ResizeObserver(() => { if (hist.length) drawGraph(); });
+ro.observe(svg);
+startScenario();
+}
+</script>
+</body>
+</html>
